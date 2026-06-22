@@ -1,0 +1,1523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="BOTW Tracker" />
+  <meta name="theme-color" content="#080b12" />
+  <title>BotW Tracker</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; background: #080b12; overflow-x: hidden; }
+    body { -webkit-tap-highlight-color: transparent; -webkit-font-smoothing: antialiased; }
+    button { font-family: inherit; }
+    a { font-family: inherit; }
+    #loading {
+      position: fixed; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      background: #080b12; color: #e8a030;
+      font-family: system-ui, sans-serif; gap: 12px;
+    }
+    #loading .title { font-size: 18px; font-weight: bold; letter-spacing: 2px; }
+    #loading .sub { font-size: 11px; color: #5a6a80; letter-spacing: 1px; }
+  </style>
+</head>
+<body>
+  <div id="loading">
+    <div class="title">⚔ BOTW TRACKER</div>
+    <div class="sub">LOADING...</div>
+  </div>
+  <div id="root"></div>
+
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.23.10/babel.min.js"></script>
+  <script type="text/babel" data-presets="react" data-type="module">
+const { useState, useEffect, useCallback } = React;
+
+
+const C = {
+  bg: "#080b12", panel: "#0f1420", panelHover: "#151c2e", border: "#1e2d45",
+  accent: "#e8a030", accentDim: "#7a4e10", blue: "#3a8fc0", blueDim: "#1a3a50",
+  green: "#4aab60", greenDim: "#1a3a22", text: "#c8d4e0", textDim: "#5a6a80",
+  textMid: "#8a9ab0", danger: "#c04040",
+  dlc1: "#9060d0", dlc1Dim: "#3a2060",
+  dlc2: "#c06090", dlc2Dim: "#501030",
+};
+
+// ─── DATA ─────────────────────────────────────────────────────────────────────
+
+const DIVINE_BEASTS = [
+  { id: "ruta",    name: "Vah Ruta",    region: "Zora's Domain",  icon: "🐘" },
+  { id: "medoh",   name: "Vah Medoh",   region: "Rito Village",   icon: "🦅" },
+  { id: "rudania", name: "Vah Rudania", region: "Death Mountain", icon: "🦎" },
+  { id: "naboris", name: "Vah Naboris", region: "Gerudo Desert",  icon: "🐫" },
+];
+
+// tag: null = base game, "dlc1" = Master Trials, "dlc2" = Champion's Ballad
+// guideUrl: Nintendo Life region shrine map; zdUrl: Zelda Dungeon interactive map
+const ZD_MAP = "https://www.zeldadungeon.net/breath-of-the-wild-interactive-map/";
+const NL_BASE = "https://www.nintendolife.com/guides/zelda-breath-of-the-wild-all-shrine-locations-and-maps";
+
+const SHRINE_REGIONS = [
+  { id: "plateau", name: "Great Plateau", guideUrl: NL_BASE + "#great-plateau-tower", zdUrl: ZD_MAP, shrines: [
+    { name: "Oman Au" }, { name: "Ja Baij" }, { name: "Owa Daim" }, { name: "Keh Namut" },
+    // DLC2 — One-Hit Obliterator shrines on plateau
+    { name: "Etsu Korima", tag: "dlc2" }, { name: "Rohta Chigah", tag: "dlc2" },
+    { name: "Ruvo Korbah", tag: "dlc2" }, { name: "Yowaka Ita", tag: "dlc2" },
+  ]},
+  { id: "dueling", name: "Dueling Peaks / Kakariko", guideUrl: NL_BASE + "#dueling-peaks-tower", zdUrl: ZD_MAP, shrines: [
+    { name: "Bosh Kala" }, { name: "Wahgo Katta" }, { name: "Hila Rao" },
+    { name: "Shee Venath" }, { name: "Shee Veer" }, { name: "Ree Dahee" },
+    { name: "Ta'loh Naeg" }, { name: "Lakna Rokee" },
+  ]},
+  { id: "hateno", name: "Hateno / E. Necluda", guideUrl: NL_BASE + "#hateno-tower", zdUrl: ZD_MAP, shrines: [
+    { name: "Myahm Agana" }, { name: "Tahno O'ah" }, { name: "Chaas Qeta" },
+    { name: "Kam Urog" }, { name: "Mezza Lo" }, { name: "Jitan Sa'mi" },
+    { name: "Shae Mo'sah" }, { name: "Muwo Jeem" },
+  ]},
+  { id: "lanayru", name: "Lanayru / Zora's Domain", guideUrl: NL_BASE + "#lanayru-tower", zdUrl: ZD_MAP, shrines: [
+    { name: "Soh Kofi" }, { name: "Dagah Keek" }, { name: "Toto Sah" },
+    { name: "Dah Kaso" }, { name: "Ne'ez Yohma" }, { name: "Rucco Maag" },
+    { name: "Shai Yota" }, { name: "Kah Mael" },
+    // DLC2 — Mipha's Song shrines
+    { name: "Mah Eliya", tag: "dlc2" }, { name: "Sato Koda", tag: "dlc2" }, { name: "Noe Rajee", tag: "dlc2" },
+  ]},
+  { id: "eldin", name: "Eldin / Death Mountain", guideUrl: NL_BASE + "#eldin-tower", zdUrl: ZD_MAP, shrines: [
+    { name: "Shora Hah" }, { name: "Daqa Koh" }, { name: "Qua Raym" },
+    { name: "Kayra Mah" }, { name: "Gorae Torr" }, { name: "Sah Dahaj" },
+    // DLC2 — Daruk's Song shrines
+    { name: "Kamia Omuna", tag: "dlc2" }, { name: "Rinu Honika", tag: "dlc2" }, { name: "Sharo Lun", tag: "dlc2" },
+  ]},
+  { id: "akkala", name: "Akkala", guideUrl: NL_BASE + "#akkala-tower", zdUrl: ZD_MAP, shrines: [
+    { name: "Ke'nai Shakah" }, { name: "Ritaag Zumo" }, { name: "Tu Ka'loh" },
+    { name: "Tutsuwa Nima" }, { name: "Katah Chuki" }, { name: "Dah Hesho" },
+  ]},
+  { id: "central", name: "Central Hyrule", guideUrl: NL_BASE + "#central-tower", zdUrl: ZD_MAP, shrines: [
+    { name: "Kaam Ya'tak" }, { name: "Noya Neha" }, { name: "Rota Ooh" },
+    { name: "Wahgo Katta (C)" }, { name: "Hila Rao (C)" }, { name: "Soh Kofi (C)" },
+  ]},
+  { id: "faron", name: "Faron", guideUrl: NL_BASE + "#faron-tower", zdUrl: ZD_MAP, shrines: [
+    { name: "Qukah Nata" }, { name: "Yah Rin" }, { name: "Shoda Sah" },
+    { name: "Korgu Chideh" }, { name: "Shai Yota (F)" }, { name: "Muwo Jeem (F)" },
+  ]},
+  { id: "gerudo", name: "Gerudo Desert & Highlands", guideUrl: NL_BASE + "#gerudo-tower", zdUrl: ZD_MAP, shrines: [
+    { name: "Dako Tah" }, { name: "Hawa Koth" }, { name: "Kema Kosassa" },
+    { name: "Kema Zoos" }, { name: "Tho Kayu" }, { name: "Jee Noh" },
+    { name: "Kay Noh" }, { name: "Kuh Takkar" }, { name: "Suma Sahma" },
+    // DLC2 — Urbosa's Song shrines
+    { name: "Keive Tala", tag: "dlc2" }, { name: "Kiah Toza", tag: "dlc2" }, { name: "Takama Shiri", tag: "dlc2" },
+  ]},
+  { id: "tabantha", name: "Tabantha / Rito Village", guideUrl: NL_BASE + "#tabantha-tower", zdUrl: ZD_MAP, shrines: [
+    { name: "Shae Loya" }, { name: "Bareeda Naag" }, { name: "Sha Warvo" },
+    { name: "Voo Lota" }, { name: "Tena Ko'sah" }, { name: "Monya Toma" },
+    // DLC2 — Revali's Song shrines
+    { name: "Kee Dafunia", tag: "dlc2" }, { name: "Ruvo Korbah (T)", tag: "dlc2" }, { name: "Shira Gomar", tag: "dlc2" },
+  ]},
+  { id: "hebra", name: "Hebra Snowfields", guideUrl: NL_BASE + "#hebra-tower", zdUrl: ZD_MAP, shrines: [
+    { name: "Gee Ha'rah" }, { name: "Rok Uwog" }, { name: "Mozo Shenno" },
+    { name: "Rona Kachta" }, { name: "Maka Rah" }, { name: "Dunba Taag" },
+    { name: "Kah Okeo" }, { name: "Selmie's Spot" },
+  ]},
+  { id: "woodland", name: "Woodland / Korok Forest", guideUrl: NL_BASE + "#woodland-tower", zdUrl: ZD_MAP, shrines: [
+    { name: "Mirro Shaz" }, { name: "Maag No'rah" }, { name: "Keo Ruug" },
+    { name: "Dah Kaso (W)" }, { name: "Ketoh Wawai" }, { name: "Rona Kachta (W)" },
+  ]},
+  { id: "ridgeland", name: "Ridgeland", guideUrl: NL_BASE + "#ridgeland-tower", zdUrl: ZD_MAP, shrines: [
+    { name: "Toh Yahsa" }, { name: "Shae Loya (R)" }, { name: "Mogg Latan" },
+    { name: "Kah Okeo (R)" }, { name: "Rota Ooh (R)" }, { name: "Soh Kofi (R)" },
+  ]},
+  { id: "final-trial", name: "⬟ Final Trial (DLC2)",
+    guideUrl: "https://www.zeldadungeon.net/breath-of-the-wild-walkthrough/the-champions-ballad/",
+    zdUrl: ZD_MAP, shrines: [
+    { name: "EX Final Trial — Monk Maz Koshia", tag: "dlc2" },
+  ]},
+];
+
+const ZD_KOROK_BASE = "https://www.zeldadungeon.net/breath-of-the-wild-walkthrough/korok-seed-locations/";
+const KOROK_REGIONS = [
+  { id: "plateau",  name: "Great Plateau",          total: 32,  guideUrl: ZD_KOROK_BASE + "great-plateau-korok-seed-locations/" },
+  { id: "dueling",  name: "Dueling Peaks / W. Necluda", total: 58, guideUrl: ZD_KOROK_BASE + "dueling-peaks-korok-seed-locations/" },
+  { id: "hateno",   name: "Hateno / E. Necluda",    total: 70,  guideUrl: ZD_KOROK_BASE + "hateno-korok-seed-locations/" },
+  { id: "lanayru",  name: "Lanayru",                total: 45,  guideUrl: ZD_KOROK_BASE + "lanayru-korok-seed-locations/" },
+  { id: "eldin",    name: "Eldin",                  total: 38,  guideUrl: ZD_KOROK_BASE + "eldin-korok-seed-locations/" },
+  { id: "akkala",   name: "Akkala",                 total: 35,  guideUrl: "https://www.zeldadungeon.net/breath-of-the-wild-interactive-map/" },
+  { id: "central",  name: "Central Hyrule",         total: 40,  guideUrl: ZD_KOROK_BASE + "central-korok-seed-locations/" },
+  { id: "faron",    name: "Faron",                  total: 55,  guideUrl: ZD_KOROK_BASE + "faron-korok-seed-locations/" },
+  { id: "gerudo",   name: "Gerudo",                 total: 50,  guideUrl: ZD_KOROK_BASE + "gerudo-korok-seed-locations/" },
+  { id: "tabantha", name: "Tabantha",               total: 44,  guideUrl: ZD_KOROK_BASE + "tabantha-korok-seed-locations/" },
+  { id: "hebra",    name: "Hebra",                  total: 42,  guideUrl: ZD_KOROK_BASE + "hebra-korok-seed-locations/" },
+  { id: "woodland", name: "Woodland / Korok Forest",total: 55,  guideUrl: ZD_KOROK_BASE + "woodland-korok-seed-locations/" },
+  { id: "ridgeland",name: "Ridgeland",              total: 40,  guideUrl: ZD_KOROK_BASE + "ridgeland-korok-seed-locations/" },
+  { id: "castle",   name: "Hyrule Castle",          total: 14,  guideUrl: ZD_KOROK_BASE + "hyrule-castle-korok-seed-locations/" },
+  { id: "other",    name: "Other / Misc",           total: 42,  guideUrl: "https://www.zeldadungeon.net/breath-of-the-wild-interactive-map/" },
+];
+
+// tag: null=base, "dlc1"=Master Trials, "dlc2"=Champion's Ballad
+const ZD_ARMOR_BASE = "https://www.zeldadungeon.net/wiki/";
+const ARMOR_SETS = [
+  // Base game
+  { id: "hylian",        name: "Hylian Set",          upgradable: true,  guideUrl: ZD_ARMOR_BASE + "Hylian_Set",           pieces: ["Hylian Hood","Hylian Tunic","Hylian Trousers"] },
+  { id: "soldier",       name: "Soldier's Set",        upgradable: true,  guideUrl: ZD_ARMOR_BASE + "Soldier%27s_Set",      pieces: ["Soldier's Helm","Soldier's Armor","Soldier's Greaves"] },
+  { id: "stealth",       name: "Stealth Set",          upgradable: true,  guideUrl: ZD_ARMOR_BASE + "Stealth_Set",          pieces: ["Stealth Mask","Stealth Chest Guard","Stealth Tights"] },
+  { id: "snowquill",     name: "Snowquill Set",        upgradable: true,  guideUrl: ZD_ARMOR_BASE + "Snowquill_Set",        pieces: ["Snowquill Headdress","Snowquill Tunic","Snowquill Trousers"] },
+  { id: "desert-voe",    name: "Desert Voe Set",       upgradable: true,  guideUrl: ZD_ARMOR_BASE + "Desert_Voe_Set",       pieces: ["Desert Voe Headband","Desert Voe Spaulder","Desert Voe Trousers"] },
+  { id: "flamebreaker",  name: "Flamebreaker Set",     upgradable: true,  guideUrl: ZD_ARMOR_BASE + "Flamebreaker_Set",     pieces: ["Flamebreaker Helm","Flamebreaker Armor","Flamebreaker Boots"] },
+  { id: "zora",          name: "Zora Set",             upgradable: true,  guideUrl: ZD_ARMOR_BASE + "Zora_Set",             pieces: ["Zora Helm","Zora Armor","Zora Greaves"] },
+  { id: "rubber",        name: "Rubber Set",           upgradable: true,  guideUrl: ZD_ARMOR_BASE + "Rubber_Set",           pieces: ["Rubber Helm","Rubber Armor","Rubber Tights"] },
+  { id: "ancient",       name: "Ancient Set",          upgradable: true,  guideUrl: ZD_ARMOR_BASE + "Ancient_Set",          pieces: ["Ancient Helm","Ancient Cuirass","Ancient Greaves"] },
+  { id: "barbarian",     name: "Barbarian Set",        upgradable: true,  guideUrl: ZD_ARMOR_BASE + "Barbarian_Set",        pieces: ["Barbarian Helm","Barbarian Armor","Barbarian Leg Wraps"] },
+  { id: "climbing",      name: "Climbing Set",         upgradable: true,  guideUrl: ZD_ARMOR_BASE + "Climbing_Set",         pieces: ["Climber's Bandana","Climbing Gear","Climbing Boots"] },
+  { id: "radiant",       name: "Radiant Set",          upgradable: true,  guideUrl: ZD_ARMOR_BASE + "Radiant_Set",          pieces: ["Radiant Mask","Radiant Shirt","Radiant Tights"] },
+  { id: "wild",          name: "Wild Set (Hero's)",    upgradable: true,  guideUrl: ZD_ARMOR_BASE + "Hero_of_the_Wild_Set", pieces: ["Cap of the Wild","Tunic of the Wild","Trousers of the Wild"] },
+  { id: "champion",      name: "Champion's Tunic",     upgradable: true,  guideUrl: ZD_ARMOR_BASE + "Champion%27s_Tunic",   pieces: ["Champion's Tunic"] },
+  // DLC Pack 1 — The Master Trials
+  { id: "tingle",        name: "Tingle's Set",         upgradable: false, tag: "dlc1", guideUrl: ZD_ARMOR_BASE + "Tingle%27s_Set",        pieces: ["Tingle's Hood","Tingle's Shirt","Tingle's Tights"] },
+  { id: "midna",         name: "Midna's Helmet",       upgradable: false, tag: "dlc1", guideUrl: ZD_ARMOR_BASE + "Midna%27s_Helmet",       pieces: ["Midna's Helmet"] },
+  { id: "majora",        name: "Majora's Mask",        upgradable: false, tag: "dlc1", guideUrl: ZD_ARMOR_BASE + "Majora%27s_Mask_(BotW)", pieces: ["Majora's Mask"] },
+  { id: "korok-mask",    name: "Korok Mask",           upgradable: false, tag: "dlc1", guideUrl: ZD_ARMOR_BASE + "Korok_Mask",             pieces: ["Korok Mask"] },
+  { id: "phantom",       name: "Phantom Set",          upgradable: false, tag: "dlc1", guideUrl: ZD_ARMOR_BASE + "Phantom_Set",            pieces: ["Phantom Helmet","Phantom Armor","Phantom Greaves"] },
+  // DLC Pack 2 — The Champion's Ballad
+  { id: "phantom-ganon", name: "Phantom Ganon Set",    upgradable: true,  tag: "dlc2", guideUrl: ZD_ARMOR_BASE + "Phantom_Ganon_Set",      pieces: ["Phantom Ganon Skull","Phantom Ganon Armor","Phantom Ganon Greaves"] },
+  { id: "royal-guard",   name: "Royal Guard Set",      upgradable: false, tag: "dlc2", guideUrl: ZD_ARMOR_BASE + "Royal_Guard_Set",        pieces: ["Royal Guard Cap","Royal Guard Uniform","Royal Guard Boots"] },
+  { id: "ravio",         name: "Ravio's Hood",         upgradable: false, tag: "dlc2", guideUrl: ZD_ARMOR_BASE + "Ravio%27s_Hood",         pieces: ["Ravio's Hood"] },
+  { id: "zant",          name: "Zant's Helmet",        upgradable: false, tag: "dlc2", guideUrl: ZD_ARMOR_BASE + "Zant%27s_Helmet",        pieces: ["Zant's Helmet"] },
+  { id: "lobster",       name: "Island Lobster Shirt", upgradable: false, tag: "dlc2", guideUrl: ZD_ARMOR_BASE + "Island_Lobster_Shirt",   pieces: ["Island Lobster Shirt"] },
+  { id: "ancient-horse", name: "Ancient Horse Gear",   upgradable: false, tag: "dlc2", guideUrl: ZD_ARMOR_BASE + "Ancient_Bridle",         pieces: ["Ancient Bridle","Ancient Saddle"] },
+];
+
+const ZD_QUEST_CATALOGUE = "https://www.zeldadungeon.net/breath-of-the-wild-walkthrough/side-quest-catalogue/";
+const ZD_MAP_QUESTS = "https://www.zeldadungeon.net/breath-of-the-wild-interactive-map/";
+const SIDE_QUEST_REGIONS = [
+  { id: "dueling", name: "Dueling Peaks / Kakariko", guideUrl: ZD_QUEST_CATALOGUE, zdUrl: ZD_MAP_QUESTS, quests: [
+    { name: "Flown the Coop" }, { name: "Find the Fairy Fountain" }, { name: "Koko's Kitchen" },
+    { name: "Cooking with Koko" }, { name: "Koko's Speciality" }, { name: "Arrows of Burning Heat" },
+    { name: "By Firefly's Light" }, { name: "The Stolen Heirloom" }, { name: "Playtime with Cottla" },
+    { name: "What's for Dinner?" }, { name: "An Ice Guy" }, { name: "A Flower for Your Thoughts" },
+  ]},
+  { id: "hateno", name: "Hateno Village", guideUrl: ZD_QUEST_CATALOGUE, zdUrl: ZD_MAP_QUESTS, quests: [
+    { name: "Locked Mementos" }, { name: "Slated for Upgrades" }, { name: "Hylian Homeowner" },
+    { name: "The Statue's Bargain" }, { name: "A Gift of Nightshade" }, { name: "Curry for What Ails You" },
+    { name: "A Peculiar Gull" },
+  ]},
+  { id: "lanayru", name: "Lanayru / Zora's Domain", guideUrl: ZD_QUEST_CATALOGUE, zdUrl: ZD_MAP_QUESTS, quests: [
+    { name: "Lynel Safari" }, { name: "Luminous Stone Gathering" }, { name: "The Giant of Ralis Pond" },
+    { name: "Diving is My Sport" }, { name: "Zora Stone Monuments" }, { name: "Restoring the Zora Armor" },
+    { name: "This Is for My Husband" }, { name: "A Wife Washed Away" },
+  ]},
+  { id: "eldin", name: "Eldin / Goron City", guideUrl: ZD_QUEST_CATALOGUE, zdUrl: ZD_MAP_QUESTS, quests: [
+    { name: "Fireproof Lizard Roundup" }, { name: "The Jewel Trade" }, { name: "Death Mountain's Secret" },
+    { name: "A Landscape of a Stable" }, { name: "Rushroom Rush!" },
+  ]},
+  { id: "akkala", name: "Akkala / Tarrey Town", guideUrl: ZD_QUEST_CATALOGUE, zdUrl: ZD_MAP_QUESTS, quests: [
+    { name: "From the Ground Up" }, { name: "A Parent's Love" }, { name: "A Shady Customer" },
+    { name: "Leviathan Bones" }, { name: "Robbie's Research" },
+  ]},
+  { id: "gerudo", name: "Gerudo Desert & Town", guideUrl: ZD_QUEST_CATALOGUE, zdUrl: ZD_MAP_QUESTS, quests: [
+    { name: "The Thunder Helm" }, { name: "The Secret Club's Secret" }, { name: "The Eighth Heroine" },
+    { name: "The Forgotten Sword" }, { name: "Medicinal Molduga" }, { name: "Tools of the Trade" },
+    { name: "The Seven Heroines" }, { name: "Missing in Action" }, { name: "The Mystery Polluter" },
+    { name: "Rushroom Rush! (Gerudo)" },
+  ]},
+  { id: "faron", name: "Faron / Eventide Island", guideUrl: ZD_QUEST_CATALOGUE, zdUrl: ZD_MAP_QUESTS, quests: [
+    { name: "A Fragmented Monument" }, { name: "Stranded on Eventide" }, { name: "A Song of Storms" },
+    { name: "Under a Red Moon" }, { name: "The Crowned Beast" },
+  ]},
+  { id: "tabantha", name: "Tabantha / Rito Village", guideUrl: ZD_QUEST_CATALOGUE, zdUrl: ZD_MAP_QUESTS, quests: [
+    { name: "Face the Frost Talus" }, { name: "Recital at Warbler's Nest" }, { name: "Flute Player's Plan" },
+    { name: "The Apple of My Eye" },
+  ]},
+  { id: "hebra", name: "Hebra Snowfields", guideUrl: ZD_QUEST_CATALOGUE, zdUrl: ZD_MAP_QUESTS, quests: [
+    { name: "Stalhorse: Pictured!" }, { name: "Leviathan Bones (Hebra)" }, { name: "Into the Vortex" },
+  ]},
+  { id: "woodland", name: "Korok Forest", guideUrl: ZD_QUEST_CATALOGUE, zdUrl: ZD_MAP_QUESTS, quests: [
+    { name: "The Priceless Maracas" }, { name: "A Gift from the Monks" },
+  ]},
+  { id: "central", name: "Central Hyrule & Stables", guideUrl: ZD_QUEST_CATALOGUE, zdUrl: ZD_MAP_QUESTS, quests: [
+    { name: "A Gift for My Beloved" }, { name: "Misko's Royal Collection" }, { name: "Balloon Flight" },
+    { name: "Legendary Rabbit Trial" }, { name: "Hunt for the Giant Horse" }, { name: "An Urgent Message" },
+    { name: "Wild Horses" }, { name: "Hobbies of the Rich" }, { name: "A Brother's Robes" },
+    { name: "Saying Goodbye" }, { name: "The Farmer's Labyrinth" },
+  ]},
+  { id: "ridgeland", name: "Ridgeland / Hyrule Ridge", guideUrl: ZD_QUEST_CATALOGUE, zdUrl: ZD_MAP_QUESTS, quests: [
+    { name: "Misko's Cave of Chivalry" },
+  ]},
+  // DLC 1 — The Master Trials EX Quests
+  { id: "dlc1", name: "DLC 1 — The Master Trials", tag: "dlc1",
+    guideUrl: "https://www.zeldadungeon.net/breath-of-the-wild-walkthrough/the-master-trials/",
+    zdUrl: ZD_MAP_QUESTS, quests: [
+    { name: "EX Trial of the Sword", note: "Complete all 45 rooms to permanently power up the Master Sword" },
+    { name: "EX Strange Mask Rumors", note: "Find the Korok Mask hidden in a chest in the Lost Woods" },
+    { name: "EX Teleportation Rumors", note: "Find the Travel Medallion in a chest in Lomei Labyrinth Island (B1)" },
+    { name: "EX Treasure: Ancient Mask", note: "Find Majora's Mask — hidden in a chest in Kolomo Garrison Ruins" },
+    { name: "EX Treasure: Fairy Clothes", note: "Find Tingle's Hood, Shirt & Tights in three chests across Hyrule" },
+    { name: "EX Treasure: Twilight Relic", note: "Find Midna's Helmet in a chest in Sage Temple Ruins, Hyrule Castle" },
+    { name: "EX Treasure: Phantasma", note: "Find Phantom Helmet, Armor & Greaves in three chests across Hyrule" },
+  ]},
+  // DLC 2 — The Champion's Ballad EX Quests
+  { id: "dlc2-main", name: "DLC 2 — Champion's Ballad (Main)", tag: "dlc2",
+    guideUrl: "https://www.zeldadungeon.net/breath-of-the-wild-walkthrough/the-champions-ballad/",
+    zdUrl: ZD_MAP_QUESTS, quests: [
+    { name: "EX The Champion's Ballad", note: "Overarching quest — complete all four Champion Songs then the Final Trial" },
+    { name: "EX Champion Mipha's Song", note: "Complete 3 trials in Lanayru → Illusory Realm → unlock upgraded Mipha's Grace" },
+    { name: "EX Champion Daruk's Song", note: "Complete 3 trials in Eldin → Illusory Realm → unlock upgraded Daruk's Protection" },
+    { name: "EX Champion Urbosa's Song", note: "Complete 3 trials in Gerudo → Illusory Realm → unlock upgraded Urbosa's Fury" },
+    { name: "EX Champion Revali's Song", note: "Complete 3 trials in Tabantha → Illusory Realm → unlock upgraded Revali's Gale" },
+  ]},
+  { id: "dlc2-side", name: "DLC 2 — Champion's Ballad (Side)", tag: "dlc2",
+    guideUrl: "https://www.zeldadungeon.net/breath-of-the-wild-walkthrough/the-champions-ballad/",
+    zdUrl: ZD_MAP_QUESTS, quests: [
+    { name: "EX Ancient Horse Rumors", note: "Find Ancient Bridle (Satori Mountain) and Ancient Saddle (Malanya Spring)" },
+    { name: "EX Treasure: Dark Armor", note: "Find Phantom Ganon Skull, Armor & Greaves in three Magnesis chests" },
+    { name: "EX Royal Guard Rumors", note: "Find Royal Guard Cap, Uniform & Boots inside Hyrule Castle" },
+    { name: "EX Treasure: Garb of Winds", note: "Find Island Lobster Shirt at Cora Lake using Magnesis" },
+    { name: "EX Treasure: Merchant Hood", note: "Find Ravio's Hood at the Spring of Courage using Magnesis" },
+    { name: "EX Treasure: Usurper King", note: "Find Zant's Helmet at Tobio's Hollow using Magnesis" },
+  ]},
+];
+
+// ─── HELPERS ─────────────────────────────────────────────────────────────────
+const STORAGE_KEY = "botw-tracker-v3";
+
+function buildDefault() {
+  const shrines = {};
+  SHRINE_REGIONS.forEach(r => r.shrines.forEach(s => { shrines[r.id + "::" + s.name] = false; }));
+  const koroks = {};
+  KOROK_REGIONS.forEach(r => { koroks[r.id] = 0; });
+  const armor = {};
+  ARMOR_SETS.forEach(set => set.pieces.forEach(p => { armor[set.id + "::" + p] = 0; }));
+  const quests = {};
+  SIDE_QUEST_REGIONS.forEach(r => r.quests.forEach(q => { quests[r.id + "::" + q.name] = false; }));
+  const beasts = {};
+  DIVINE_BEASTS.forEach(b => { beasts[b.id] = false; });
+  return { shrines, koroks, armor, quests, beasts };
+}
+
+const countShrines = s => Object.values(s).filter(Boolean).length;
+const totalKoroks = k => Object.values(k).reduce((a, b) => a + b, 0);
+const countQuests = q => Object.values(q).filter(Boolean).length;
+const totalQuestsAll = () => SIDE_QUEST_REGIONS.reduce((a, r) => a + r.quests.length, 0);
+const countBeasts = b => Object.values(b).filter(Boolean).length;
+
+// total shrines across all regions
+const TOTAL_SHRINES = SHRINE_REGIONS.reduce((a, r) => a + r.shrines.length, 0);
+
+// ─── MINI COMPONENTS ──────────────────────────────────────────────────────────
+function Ring({ pct, size = 52, stroke = 5, color }) {
+  const r = (size - stroke * 2) / 2;
+  const circ = 2 * Math.PI * r;
+  return (
+    <svg width={size} height={size} style={{ transform: "rotate(-90deg)", flexShrink: 0 }}>
+      <circle cx={size/2} cy={size/2} r={r} fill="none" stroke={C.border} strokeWidth={stroke} />
+      <circle cx={size/2} cy={size/2} r={r} fill="none" stroke={color} strokeWidth={stroke}
+        strokeDasharray={(circ * Math.min(1, pct)) + " " + circ} strokeLinecap="round"
+        style={{ transition: "stroke-dasharray 0.4s ease" }} />
+    </svg>
+  );
+}
+
+function Bar({ value, max, color }) {
+  return (
+    <div style={{ height: 4, background: C.border, borderRadius: 2, overflow: "hidden" }}>
+      <div style={{ height: "100%", width: (Math.min(100, max > 0 ? value / max * 100 : 0)) + "%", background: color, borderRadius: 2, transition: "width 0.3s" }} />
+    </div>
+  );
+}
+
+function DlcBadge({ tag }) {
+  if (!tag) return null;
+  const label = tag === "dlc1" ? "DLC1" : "DLC2";
+  const color = tag === "dlc1" ? C.dlc1 : C.dlc2;
+  return (
+    <span style={{ fontSize: 9, padding: "1px 5px", borderRadius: 3, border: "1px solid " + color, color, flexShrink: 0, letterSpacing: 1 }}>{label}</span>
+  );
+}
+
+function CheckRow({ label, checked, onToggle, note, tag }) {
+  return (
+    <div onClick={onToggle} style={{
+      display: "flex", alignItems: "flex-start", gap: 10, padding: "10px 12px",
+      background: checked ? "rgba(74,171,96,0.08)" : C.panel,
+      border: "1px solid " + (checked ? C.greenDim : C.border),
+      borderRadius: 7, cursor: "pointer", marginBottom: 5, transition: "all 0.15s",
+    }}>
+      <div style={{
+        width: 22, height: 22, borderRadius: 5, flexShrink: 0, marginTop: 1,
+        background: checked ? C.green : "transparent",
+        border: "2px solid " + (checked ? C.green : C.textDim),
+        display: "flex", alignItems: "center", justifyContent: "center",
+      }}>
+        {checked && <span style={{ color: "#fff", fontSize: 12, fontWeight: "bold" }}>✓</span>}
+      </div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+          <span style={{ fontSize: 13, color: checked ? C.textMid : C.text, textDecoration: checked ? "line-through" : "none" }}>{label}</span>
+          <DlcBadge tag={tag} />
+        </div>
+        {note && <div style={{ fontSize: 11, color: C.textDim, marginTop: 2, lineHeight: 1.4 }}>{note}</div>}
+      </div>
+    </div>
+  );
+}
+
+function StarTier({ value, onChange, maxStars = 4 }) {
+  return (
+    <div style={{ display: "flex", gap: 3 }}>
+      {Array.from({ length: maxStars }, (_, i) => i + 1).map(n => (
+        <div key={n} onClick={() => onChange(value === n ? 0 : n)} style={{
+          width: 28, height: 28, borderRadius: 5, cursor: "pointer",
+          background: n <= value ? C.accentDim : C.border,
+          border: "1px solid " + (n <= value ? C.accent : C.border),
+          display: "flex", alignItems: "center", justifyContent: "center",
+          fontSize: 13, transition: "all 0.12s",
+        }}>{n <= value ? "★" : "☆"}</div>
+      ))}
+    </div>
+  );
+}
+
+function SectionHeader({ title, sub }) {
+  return (
+    <div style={{ padding: "16px 14px 10px", borderBottom: "1px solid " + C.border, marginBottom: 10 }}>
+      <div style={{ fontSize: 17, fontWeight: "bold", color: C.accent, letterSpacing: 0.5 }}>{title}</div>
+      {sub && <div style={{ fontSize: 11, color: C.textDim, marginTop: 2 }}>{sub}</div>}
+    </div>
+  );
+}
+
+function Group({ title, complete, total, color = C.accent, tag, children }) {
+  const [open, setOpen] = useState(false);
+  const done = complete === total && total > 0;
+  return (
+    <div style={{ marginBottom: 7 }}>
+      <div onClick={() => setOpen(o => !o)} style={{
+        display: "flex", alignItems: "center", gap: 8, padding: "11px 13px",
+        background: done ? "rgba(74,171,96,0.1)" : C.panel,
+        border: "1px solid " + (done ? C.greenDim : C.border),
+        borderRadius: open ? "7px 7px 0 0" : 7, cursor: "pointer",
+      }}>
+        <span style={{ fontSize: 10, color: C.textDim, transform: "rotate(" + (open ? 90 : 0) + "deg)", transition: "transform 0.2s", display: "inline-block" }}>▶</span>
+        <span style={{ flex: 1, fontSize: 13, color: done ? C.green : C.text, fontWeight: "600" }}>{title}</span>
+        <DlcBadge tag={tag} />
+        <span style={{ fontSize: 12, color: done ? C.green : color, fontWeight: "bold", marginLeft: 4 }}>{complete}/{total}</span>
+      </div>
+      {!done && (
+        <div style={{ padding: "3px 13px 0", background: C.panel, borderLeft: "1px solid " + C.border, borderRight: "1px solid " + C.border }}>
+          <Bar value={complete} max={total} color={color} />
+        </div>
+      )}
+      {open && (
+        <div style={{ background: "#0a0f1a", border: "1px solid " + C.border, borderTop: "none", borderRadius: "0 0 7px 7px", padding: "8px 8px 3px" }}>
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── PAGES ────────────────────────────────────────────────────────────────────
+
+function Dashboard({ data, dispatch }) {
+  const shrineCount = countShrines(data.shrines);
+  const korokCount = totalKoroks(data.koroks);
+  const questCount = countQuests(data.quests);
+  const beastCount = countBeasts(data.beasts);
+  const totalPieces = ARMOR_SETS.reduce((a, s) => a + s.pieces.length, 0);
+  const maxedArmor = ARMOR_SETS.reduce((acc, set) => {
+    if (!set.upgradable) return acc;
+    return acc + set.pieces.filter(p => data.armor[set.id + "::" + p] === 4).length;
+  }, 0);
+  const upgradablePieces = ARMOR_SETS.filter(s => s.upgradable).reduce((a, s) => a + s.pieces.length, 0);
+  const totalQ = totalQuestsAll();
+
+  const stats = [
+    { label: "Shrines",     value: shrineCount, total: TOTAL_SHRINES, color: C.blue },
+    { label: "Korok Seeds", value: korokCount,  total: 900,           color: C.green },
+    { label: "Side Quests", value: questCount,  total: totalQ,        color: C.accent },
+    { label: "Armor ★★★★",  value: maxedArmor,  total: upgradablePieces, color: "#c080e0" },
+  ];
+
+  return (
+    <div>
+      <SectionHeader title="Progress Dashboard" sub="Your Hyrule completion at a glance" />
+      <div style={{ padding: "0 12px" }}>
+
+        {/* Divine Beasts */}
+        <div style={{ marginBottom: 14 }}>
+          <div style={{ fontSize: 10, color: C.textDim, letterSpacing: 2, marginBottom: 7, textTransform: "uppercase" }}>Divine Beasts</div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 7 }}>
+            {DIVINE_BEASTS.map(b => (
+              <div key={b.id} onClick={() => dispatch({ type: "BEAST", id: b.id })} style={{
+                padding: "9px 11px", borderRadius: 8, cursor: "pointer",
+                background: data.beasts[b.id] ? "rgba(74,171,96,0.15)" : C.panel,
+                border: "1px solid " + (data.beasts[b.id] ? C.green : C.border),
+                display: "flex", alignItems: "center", gap: 8, transition: "all 0.2s",
+              }}>
+                <span style={{ fontSize: 18 }}>{b.icon}</span>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 11, color: data.beasts[b.id] ? C.green : C.text, fontWeight: "bold" }}>{b.name}</div>
+                  <div style={{ fontSize: 10, color: C.textDim }}>{b.region}</div>
+                </div>
+                {data.beasts[b.id] && <span style={{ marginLeft: "auto", color: C.green }}>✓</span>}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Stats grid */}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 14 }}>
+          {stats.map(s => (
+            <div key={s.label} style={{ background: C.panel, border: "1px solid " + C.border, borderRadius: 9, padding: "12px 10px", display: "flex", alignItems: "center", gap: 10 }}>
+              <div style={{ position: "relative", flexShrink: 0 }}>
+                <Ring pct={s.value / s.total} size={52} stroke={5} color={s.color} />
+                <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  <span style={{ fontSize: 10, fontWeight: "bold", color: s.color }}>{Math.round(s.value / s.total * 100)}%</span>
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: 12, color: C.text, fontWeight: "600" }}>{s.label}</div>
+                <div style={{ fontSize: 11, color: C.textDim }}>{s.value} / {s.total}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Korok goal */}
+        <div style={{ background: "rgba(232,160,48,0.07)", border: "1px solid " + C.accentDim, borderRadius: 8, padding: "10px 12px", marginBottom: 14 }}>
+          <div style={{ fontSize: 12, color: C.accent, fontWeight: "bold", marginBottom: 3 }}>Korok Seed Goals</div>
+          <div style={{ fontSize: 12, color: C.textMid, lineHeight: 1.5, marginBottom: 6 }}>
+            <strong style={{ color: C.text }}>441</strong> = full inventory · <strong style={{ color: C.text }}>900</strong> = Hestu's Gift · You have <strong style={{ color: korokCount >= 441 ? C.green : C.accent }}>{korokCount}</strong>
+          </div>
+          <Bar value={korokCount} max={441} color={C.green} />
+          <div style={{ fontSize: 10, color: C.textDim, marginTop: 3, textAlign: "right" }}>
+            {korokCount >= 441 ? "✓ Inventory maxed!" : (441 - korokCount) + " seeds to max inventory"}
+          </div>
+        </div>
+
+        {/* DLC legend */}
+        <div style={{ background: C.panel, border: "1px solid " + C.border, borderRadius: 8, padding: "10px 12px", marginBottom: 14 }}>
+          <div style={{ fontSize: 11, color: C.textMid, marginBottom: 6 }}>DLC content is labeled throughout the app:</div>
+          <div style={{ display: "flex", gap: 10 }}>
+            <span style={{ fontSize: 11, padding: "2px 7px", borderRadius: 3, border: "1px solid " + C.dlc1, color: C.dlc1 }}>DLC1</span>
+            <span style={{ fontSize: 11, color: C.textMid }}>The Master Trials — Trial of the Sword, EX armor & quests</span>
+          </div>
+          <div style={{ display: "flex", gap: 10, marginTop: 6 }}>
+            <span style={{ fontSize: 11, padding: "2px 7px", borderRadius: 3, border: "1px solid " + C.dlc2, color: C.dlc2 }}>DLC2</span>
+            <span style={{ fontSize: 11, color: C.textMid }}>The Champion's Ballad — 16 shrines, Champion Songs, Final Trial</span>
+          </div>
+        </div>
+
+        {/* Reset */}
+        <div style={{ textAlign: "center", paddingBottom: 20 }}>
+          <div style={{ fontSize: 11, color: C.textDim, marginBottom: 7 }}>Danger zone</div>
+          <button onClick={() => { if (window.confirm("Reset ALL progress? This cannot be undone.")) dispatch({ type: "RESET" }); }} style={{
+            background: "transparent", border: "1px solid " + C.danger, color: C.danger,
+            padding: "8px 20px", borderRadius: 6, cursor: "pointer", fontSize: 12,
+          }}>Reset All Progress</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Shrines({ data, dispatch }) {
+  const done = countShrines(data.shrines);
+  const baseTotal = SHRINE_REGIONS.reduce((a, r) => a + r.shrines.filter(s => !s.tag).length, 0);
+  const dlc2Total = SHRINE_REGIONS.reduce((a, r) => a + r.shrines.filter(s => s.tag === "dlc2").length, 0);
+
+  return (
+    <div>
+      <SectionHeader title="Shrines" sub={done + " / " + TOTAL_SHRINES + " completed  ·  Base: " + baseTotal + "  ·  DLC2: " + dlc2Total} />
+      <div style={{ padding: "0 12px" }}>
+        {SHRINE_REGIONS.map(region => {
+          const regionDone = region.shrines.filter(s => data.shrines[region.id + "::" + s.name]).length;
+          return (
+            <Group key={region.id} title={region.name} complete={regionDone} total={region.shrines.length} color={C.blue} tag={region.tag}>
+              {/* Guide links */}
+              {(region.guideUrl || region.zdUrl) && (
+                <div style={{ display: "flex", gap: 7, marginBottom: 10, paddingBottom: 10, borderBottom: "1px solid " + C.border }}>
+                  {region.guideUrl && (
+                    <a href={region.guideUrl} target="_blank" rel="noopener noreferrer" style={{
+                      flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
+                      padding: "8px 10px", borderRadius: 6, textDecoration: "none",
+                      background: "rgba(58,143,192,0.12)", border: "1px solid " + C.blueDim,
+                      color: C.blue, fontSize: 12, fontWeight: "600",
+                    }}>
+                      🗺 Shrine Map Guide
+                    </a>
+                  )}
+                  {region.zdUrl && (
+                    <a href={region.zdUrl} target="_blank" rel="noopener noreferrer" style={{
+                      flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
+                      padding: "8px 10px", borderRadius: 6, textDecoration: "none",
+                      background: "rgba(74,171,96,0.10)", border: "1px solid " + C.greenDim,
+                      color: C.green, fontSize: 12, fontWeight: "600",
+                    }}>
+                      🔍 Interactive Map
+                    </a>
+                  )}
+                </div>
+              )}
+              {region.shrines.map(shrine => (
+                <CheckRow key={shrine.name} label={shrine.name} tag={shrine.tag}
+                  checked={!!data.shrines[region.id + "::" + shrine.name]}
+                  onToggle={() => dispatch({ type: "SHRINE", key: region.id + "::" + shrine.name })} />
+              ))}
+            </Group>
+          );
+        })}
+        <div style={{ height: 20 }} />
+      </div>
+    </div>
+  );
+}
+
+function Koroks({ data, dispatch }) {
+  const total = totalKoroks(data.koroks);
+  return (
+    <div>
+      <SectionHeader title="Korok Seeds" sub={total + " / 900 found · 441 needed for full inventory"} />
+      <div style={{ padding: "0 12px" }}>
+        <div style={{ marginBottom: 12 }}>
+          <Bar value={total} max={900} color={C.green} />
+          <div style={{ display: "flex", justifyContent: "space-between", marginTop: 4 }}>
+            <span style={{ fontSize: 11, color: C.textDim }}>Full inventory at 441</span>
+            <span style={{ fontSize: 11, color: total >= 900 ? C.accent : total >= 441 ? C.green : C.textDim }}>
+              {total >= 900 ? "🎉 All 900!" : total >= 441 ? "✓ Maxed" : (441 - total) + " to max"}
+            </span>
+          </div>
+        </div>
+        {KOROK_REGIONS.map(r => {
+          const count = data.koroks[r.id] || 0;
+          return (
+            <div key={r.id} style={{ background: C.panel, border: "1px solid " + (count >= r.total ? C.greenDim : C.border), borderRadius: 8, padding: "11px 13px", marginBottom: 7 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 7 }}>
+                <span style={{ flex: 1, fontSize: 13, color: count >= r.total ? C.green : C.text, fontWeight: "600" }}>{r.name}</span>
+                <span style={{ fontSize: 13, color: count >= r.total ? C.green : C.accent, fontWeight: "bold" }}>{count}/{r.total}</span>
+              </div>
+              <Bar value={count} max={r.total} color={C.green} />
+              <div style={{ display: "flex", gap: 7, marginTop: 9, justifyContent: "center" }}>
+                {[-5, -1].map(d => (
+                  <button key={d} onClick={() => dispatch({ type: "KOROK", id: r.id, delta: d })} disabled={count === 0} style={korokBtn(count === 0)}>{d}</button>
+                ))}
+                <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  <span style={{ fontSize: 20, color: C.green, fontWeight: "bold" }}>{count}</span>
+                </div>
+                {[1, 5].map(d => (
+                  <button key={d} onClick={() => dispatch({ type: "KOROK", id: r.id, delta: d })} disabled={count >= r.total} style={korokBtn(count >= r.total)}>+{d}</button>
+                ))}
+              </div>
+              {r.guideUrl && (
+                <div style={{ display: "flex", gap: 7, marginTop: 9 }}>
+                  <a href={r.guideUrl} target="_blank" rel="noopener noreferrer" style={{
+                    flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 5,
+                    padding: "8px 8px", borderRadius: 5, textDecoration: "none",
+                    background: "rgba(74,171,96,0.12)", border: "1px solid " + C.greenDim,
+                    color: C.green, fontSize: 11, fontWeight: "600",
+                  }}>🌿 Numbered Seed Guide & Map</a>
+                </div>
+              )}
+            </div>
+          );
+        })}
+        <div style={{ height: 20 }} />
+      </div>
+    </div>
+  );
+}
+
+const korokBtn = disabled => ({
+  width: 38, height: 32, borderRadius: 5, border: "1px solid " + (disabled ? C.border : C.accentDim),
+  background: disabled ? "transparent" : "rgba(232,160,48,0.12)", color: disabled ? C.textDim : C.accent,
+  cursor: disabled ? "default" : "pointer", fontSize: 12, fontWeight: "bold",
+});
+
+function Armor({ data, dispatch }) {
+  const [filter, setFilter] = useState("all"); // all | base | dlc1 | dlc2
+  const filtered = ARMOR_SETS.filter(s => filter === "all" || (filter === "base" ? !s.tag : s.tag === filter));
+  const upgradablePieces = ARMOR_SETS.filter(s => s.upgradable).reduce((a, s) => a + s.pieces.length, 0);
+  const maxed = ARMOR_SETS.filter(s => s.upgradable).reduce((acc, set) => acc + set.pieces.filter(p => data.armor[set.id + "::" + p] === 4).length, 0);
+
+  return (
+    <div>
+      <SectionHeader title="Armor" sub={maxed + " / " + upgradablePieces + " upgradable pieces at ★★★★"} />
+      <div style={{ padding: "0 12px" }}>
+        {/* Filter */}
+        <div style={{ display: "flex", gap: 6, marginBottom: 12, flexWrap: "wrap" }}>
+          {[["all","All"], ["base","Base"], ["dlc1","DLC1"], ["dlc2","DLC2"]].map(([key, label]) => (
+            <button key={key} onClick={() => setFilter(key)} style={{
+              padding: "5px 12px", borderRadius: 5, border: "1px solid " + (filter === key ? C.accent : C.border),
+              background: filter === key ? "rgba(232,160,48,0.15)" : "transparent",
+              color: filter === key ? C.accent : C.textDim, cursor: "pointer", fontSize: 12,
+            }}>{label}</button>
+          ))}
+        </div>
+
+        {filtered.map(set => {
+          const upgradable = set.upgradable;
+          const setMaxed = upgradable ? set.pieces.filter(p => data.armor[set.id + "::" + p] === 4).length : 0;
+          const setTotal = upgradable ? set.pieces.length : 0;
+          // for non-upgradable sets, treat as "obtained" if tier > 0
+          const obtained = !upgradable && set.pieces.every(p => data.armor[set.id + "::" + p] > 0);
+
+          return (
+            <Group key={set.id} title={set.name} complete={upgradable ? setMaxed : (obtained ? set.pieces.length : 0)} total={upgradable ? setTotal : set.pieces.length} color="#c080e0" tag={set.tag}>
+              {set.guideUrl && (
+                <a href={set.guideUrl} target="_blank" rel="noopener noreferrer" style={{
+                  display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
+                  padding: "7px 10px", borderRadius: 5, textDecoration: "none", marginBottom: 8,
+                  background: "rgba(192,128,224,0.1)", border: "1px solid #3a2060",
+                  color: "#c080e0", fontSize: 11, fontWeight: "600",
+                }}>⚔ How to Get & Upgrade Guide</a>
+              )}
+              {set.pieces.map(piece => {
+                const tier = data.armor[set.id + "::" + piece] || 0;
+                return (
+                  <div key={piece} style={{ padding: "9px 11px", background: "#0a0f1a", borderRadius: 6, marginBottom: 5, border: "1px solid " + ((upgradable && tier === 4) || (!upgradable && tier > 0) ? "#5a3070" : C.border) }}>
+                    <div style={{ fontSize: 13, color: (upgradable && tier === 4) || (!upgradable && tier > 0) ? "#c080e0" : C.text, marginBottom: upgradable ? 7 : 0 }}>{piece}</div>
+                    {upgradable && (
+                      <StarTier value={tier} onChange={val => dispatch({ type: "ARMOR", key: set.id + "::" + piece, val })} />
+                    )}
+                    {!upgradable && (
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
+                        <div onClick={() => dispatch({ type: "ARMOR", key: set.id + "::" + piece, val: tier > 0 ? 0 : 1 })} style={{
+                          width: 22, height: 22, borderRadius: 5, cursor: "pointer",
+                          background: tier > 0 ? C.green : "transparent",
+                          border: "2px solid " + (tier > 0 ? C.green : C.textDim),
+                          display: "flex", alignItems: "center", justifyContent: "center",
+                        }}>
+                          {tier > 0 && <span style={{ color: "#fff", fontSize: 12, fontWeight: "bold" }}>✓</span>}
+                        </div>
+                        <span style={{ fontSize: 12, color: C.textDim }}>{tier > 0 ? "Obtained" : "Not yet found"}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </Group>
+          );
+        })}
+        <div style={{ height: 20 }} />
+      </div>
+    </div>
+  );
+}
+
+function Quests({ data, dispatch }) {
+  const [filter, setFilter] = useState("all");
+  const done = countQuests(data.quests);
+  const total = totalQuestsAll();
+  const filtered = SIDE_QUEST_REGIONS.filter(r => {
+    if (filter === "all") return r.quests.length > 0;
+    if (filter === "base") return !r.tag && r.quests.length > 0;
+    return r.tag === filter && r.quests.length > 0;
+  });
+
+  return (
+    <div>
+      <SectionHeader title="Side Quests" sub={done + " / " + total + " completed (includes all EX quests)"} />
+      <div style={{ padding: "0 12px" }}>
+        <div style={{ display: "flex", gap: 6, marginBottom: 12, flexWrap: "wrap" }}>
+          {[["all","All"], ["base","Base"], ["dlc1","DLC1"], ["dlc2","DLC2"]].map(([key, label]) => (
+            <button key={key} onClick={() => setFilter(key)} style={{
+              padding: "5px 12px", borderRadius: 5, border: "1px solid " + (filter === key ? C.accent : C.border),
+              background: filter === key ? "rgba(232,160,48,0.15)" : "transparent",
+              color: filter === key ? C.accent : C.textDim, cursor: "pointer", fontSize: 12,
+            }}>{label}</button>
+          ))}
+        </div>
+
+        {filtered.map(region => {
+          const regionDone = region.quests.filter(q => data.quests[region.id + "::" + q.name]).length;
+          return (
+            <Group key={region.id} title={region.name} complete={regionDone} total={region.quests.length} color={C.accent} tag={region.tag}>
+              {(region.guideUrl || region.zdUrl) && (
+                <div style={{ display: "flex", gap: 7, marginBottom: 10, paddingBottom: 10, borderBottom: "1px solid " + C.border }}>
+                  {region.guideUrl && (
+                    <a href={region.guideUrl} target="_blank" rel="noopener noreferrer" style={{
+                      flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 5,
+                      padding: "7px 8px", borderRadius: 5, textDecoration: "none",
+                      background: "rgba(232,160,48,0.1)", border: "1px solid " + C.accentDim,
+                      color: C.accent, fontSize: 11, fontWeight: "600",
+                    }}>📜 Quest Guide</a>
+                  )}
+                  {region.zdUrl && (
+                    <a href={region.zdUrl} target="_blank" rel="noopener noreferrer" style={{
+                      flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 5,
+                      padding: "7px 8px", borderRadius: 5, textDecoration: "none",
+                      background: "rgba(58,143,192,0.1)", border: "1px solid " + C.blueDim,
+                      color: C.blue, fontSize: 11, fontWeight: "600",
+                    }}>🔍 Interactive Map</a>
+                  )}
+                </div>
+              )}
+              {region.quests.map(quest => (
+                <CheckRow key={quest.name} label={quest.name} note={quest.note} tag={quest.tag}
+                  checked={!!data.quests[region.id + "::" + quest.name]}
+                  onToggle={() => dispatch({ type: "QUEST", key: region.id + "::" + quest.name })} />
+              ))}
+            </Group>
+          );
+        })}
+        <div style={{ height: 20 }} />
+      </div>
+    </div>
+  );
+}
+
+// ─── REDUCER ────────────────────────────────────────────────────────────────
+function reducer(state, action) {
+  switch (action.type) {
+    case "RESET": return buildDefault();
+    case "BEAST": return { ...state, beasts: { ...state.beasts, [action.id]: !state.beasts[action.id] } };
+    case "SHRINE": return { ...state, shrines: { ...state.shrines, [action.key]: !state.shrines[action.key] } };
+    case "KOROK": {
+      const reg = KOROK_REGIONS.find(r => r.id === action.id);
+      const cur = state.koroks[action.id] || 0;
+      return { ...state, koroks: { ...state.koroks, [action.id]: Math.max(0, Math.min(reg.total, cur + action.delta)) } };
+    }
+    case "ARMOR": return { ...state, armor: { ...state.armor, [action.key]: action.val } };
+    case "QUEST": return { ...state, quests: { ...state.quests, [action.key]: !state.quests[action.key] } };
+    default: return state;
+  }
+}
+
+// ─── EXTRAS DATA ─────────────────────────────────────────────────────────────
+
+const GREAT_FAIRIES = [
+  {
+    id: "cotera", name: "Cotera", cost: 100, upgrades: "★ (1st upgrade tier)",
+    region: "Necluda — above Kakariko Village",
+    how: "Head uphill from Ta'loh Naeg Shrine into the forest. Follow Pikango from Kakariko for a guided path.",
+    nearbyShrine: "Ta'loh Naeg Shrine",
+    plants: "Blue Nightshade grows all around the fountain.",
+    guideUrl: "https://www.zeldadungeon.net/wiki/Cotera",
+  },
+  {
+    id: "kaysa", name: "Kaysa", cost: 500, upgrades: "★★ (2nd upgrade tier)",
+    region: "Tabantha — south of Rito Village, base of Piper Ridge",
+    how: "Visible directly from the top of Tabantha Tower — glide south to the flower bud on the ridge. Visit Toren at Tabantha Bridge Stable first for a side quest that gives you 500 Rupees toward the unlock fee.",
+    nearbyShrine: "Shae Loya Shrine (closest warp)",
+    plants: "Warm Safflina, Electric Safflina, Cool Safflina grow around the fountain.",
+    guideUrl: "https://www.zeldadungeon.net/wiki/Kaysa",
+  },
+  {
+    id: "mija", name: "Mija", cost: 1000, upgrades: "★★★ (3rd upgrade tier)",
+    region: "Akkala — south of Lake Akkala, east of Tarrey Town",
+    how: "Glide east from Dah Hesho Shrine. Look for a circle of colorful trees in the forest — the fountain is in the center.",
+    nearbyShrine: "Dah Hesho Shrine",
+    plants: "Armoranth grows around the fountain.",
+    guideUrl: "https://www.zeldadungeon.net/wiki/Mija",
+  },
+  {
+    id: "tera", name: "Tera", cost: 10000, upgrades: "★★★★ (4th upgrade tier — all maxed)",
+    region: "Gerudo Desert — southwestern corner under the Leviathan skeleton (Dragon's Exile)",
+    how: "The hardest to reach — bring heat protection (Desert Voe set or Cooling Elixirs) and use a Sand Seal to cross the deep desert. The Hawa Koth Shrine is right nearby for fast travel back after unlocking.",
+    nearbyShrine: "Hawa Koth Shrine",
+    plants: "Cool, Warm, and Electric Safflina grow around the fountain.",
+    guideUrl: "https://www.zeldadungeon.net/wiki/Tera",
+  },
+  {
+    id: "malanya", name: "Malanya (Horse God)", cost: 1000, upgrades: "Revives dead registered horses",
+    region: "Faron — Lake of the Horse God, end of the path past Highland Stable",
+    how: "Follow the road east from Highland Stable (Ka'o Makagh Shrine) through Horse God Bridge. One-time 1,000 Rupee fee to unlock. Revives any registered horse that has died.",
+    nearbyShrine: "Ka'o Makagh Shrine",
+    plants: "Fairies fly near the fountain entrance.",
+    guideUrl: "https://www.zeldadungeon.net/wiki/Malanya",
+  },
+];
+
+const DRAGONS = [
+  {
+    id: "dinraal", name: "Dinraal", element: "🔥 Fire", color: "#e06030",
+    desc: "Spirit of fire from the Eldin region. Flames surround its body — bring Fireproof gear or elixirs if flying close.",
+    spawnTime: "Spawns ~12:00 AM – 1:30 AM at Eldin Great Skeleton. Also passes Tabantha Great Bridge ~5:00 AM.",
+    bestSpot: "Eldin Great Skeleton — warp to Gorae Torr or Shora Hah Shrine, head north. Camp at the skeleton until midnight.",
+    shrine: "Spring of Power (west of East Akkala Stable) — drop Dinraal's Scale to unlock Tutsuwa Nima Shrine.",
+    parts: [
+      { part: "Scale", hit: "Anywhere on the body", use: "Spring of Power shrine quest, armor upgrades" },
+      { part: "Claw", hit: "Foot / leg", use: "Champion's Tunic, Ancient Set upgrades" },
+      { part: "Fang Shard", hit: "Mouth", use: "Barbarian Set, other high-tier armor" },
+      { part: "Horn Shard", hit: "Horn", use: "Wild Set and highest-tier armor upgrades" },
+    ],
+    tips: "Weather doesn't stop Dinraal from spawning. If parts land near the Lynel west of the skeleton, wear Majora's Mask (DLC) to prevent attacks while collecting.",
+    guideUrl: "https://www.zeldadungeon.net/wiki/Dinraal",
+  },
+  {
+    id: "naydra", name: "Naydra", element: "🧊 Ice", color: "#60a0d0",
+    desc: "Spirit of ice from Mount Lanayru. Must be freed from Malice corruption before it can be farmed — shoot all glowing Malice eyes off its body at the Spring of Wisdom.",
+    spawnTime: "Spawns ~5:00 – 6:00 AM at the peak of Mount Lanayru / Lanayru Road East Gate. Wait until 6–7 AM for cleaner shots.",
+    bestSpot: "Lanayru Road East Gate — warp to Dow Na'eh Shrine and wait at the gate. Naydra flies directly overhead each morning.",
+    shrine: "Spring of Wisdom (top of Mount Lanayru) — drop Naydra's Scale to unlock Jitan Sa'mi Shrine.",
+    parts: [
+      { part: "Scale", hit: "Anywhere on the body", use: "Spring of Wisdom shrine quest, armor upgrades" },
+      { part: "Claw", hit: "Foot / leg", use: "Zora Set, climbing armor upgrades" },
+      { part: "Fang Shard", hit: "Mouth", use: "Snowquill Set, Barbarian Set upgrades" },
+      { part: "Horn Shard", hit: "Horn", use: "Highest-tier armor upgrades" },
+    ],
+    tips: "Must complete 'The Spring of Wisdom' event at Mount Lanayru first to unlock Naydra as a farmable dragon. Ice arrows can help knock off parts but any arrow works.",
+    guideUrl: "https://www.zeldadungeon.net/wiki/Naydra",
+  },
+  {
+    id: "farosh", name: "Farosh", element: "⚡ Lightning", color: "#b0d040",
+    desc: "Spirit of lightning from the Faron region. Electric orbs surround it — bring the Rubber Set, Thunder Helm, or lightning-resist elixirs.",
+    spawnTime: "Spawns at ~midnight from Riola Spring or Lake Floria, rises over the waterfall into Faron. Also appears at Rassala Lake at dawn.",
+    bestSpot: "Lakeside Stable (Lake Floria) — the easiest dragon in the game. Sleep at the stable inn until morning, walk outside, and Farosh descends right over the waterfall.",
+    shrine: "Spring of Courage (north of Dracozu Lake) — drop Farosh's Scale to unlock Shae Katha Shrine (Kass quest).",
+    parts: [
+      { part: "Scale", hit: "Anywhere on the body", use: "Spring of Courage shrine quest, armor upgrades" },
+      { part: "Claw", hit: "Foot / leg", use: "Rubber Set, Desert Voe Set upgrades" },
+      { part: "Fang Shard", hit: "Mouth", use: "Various mid-tier armor upgrades" },
+      { part: "Horn Shard", hit: "Horn", use: "Radiant Set, highest-tier armor upgrades" },
+    ],
+    tips: "Farosh is the most accessible dragon — the Lakeside Stable loop lets you farm one part per night with zero travel. Cooking pot at the stable makes it a perfect farming base.",
+    guideUrl: "https://www.zeldadungeon.net/wiki/Farosh",
+  },
+];
+
+const KILTON_LOCATIONS = [
+  { area: "First Meeting (one time only)", location: "Skull Lake — left eye of the skull, Deep Akkala. Visit at night.", nearbyWarp: "Zuna Kai Shrine (right eye)" },
+  { area: "Kakariko Village", location: "Behind and above Impa's house — climb the wall at the back of the village.", nearbyWarp: "Ta'loh Naeg Shrine" },
+  { area: "Hateno Village", location: "On the high ground east of the village, above the dye shop.", nearbyWarp: "Myahm Agana Shrine" },
+  { area: "Lurelin Village / Korne Beach", location: "On Korne Beach in East Necluda, near Lurelin Village.", nearbyWarp: "Yah Rin Shrine" },
+  { area: "Zora's Domain", location: "Southeast of Veiled Falls, on the cliffside near the waterfall.", nearbyWarp: "Dagah Keek Shrine" },
+  { area: "Tarrey Town (Akkala)", location: "Underneath the bridge leading to Tarrey Town, on the Lake Akkala shore.", nearbyWarp: "Dah Hesho Shrine" },
+  { area: "Gerudo Town", location: "Among ruins west of Gerudo Town in the West Barrens desert.", nearbyWarp: "Daqo Chisay Shrine" },
+  { area: "Rito Village", location: "North of Rito Village on the cliff edge — paraglide down from the village.", nearbyWarp: "Akh Va'quot Shrine" },
+  { area: "Hebra Mountains", location: "South of Hebra Trailhead Lodge, near the snowfield path.", nearbyWarp: "Gee Ha'rah Shrine area" },
+];
+
+const RECIPES = [
+  {
+    category: "🌅 Early Game Essentials",
+    color: "#d0a040",
+    items: [
+      {
+        name: "Spicy Meat & Seafood Fry",
+        ingredients: "Raw Meat + Spicy Pepper + any fish",
+        effect: "Cold Resistance Lv1 — essential for Mt. Hylia on the Great Plateau before getting warm armor.",
+        where: [
+          "🌶 Spicy Pepper: grows west of the Temple of Time on the Great Plateau, near the Bokoblin camp and the gate to the cold area. Also sold at Beedle at Woodland Stable.",
+          "🥩 Raw Meat: hunt Boars and Foxes in the forest areas of the Great Plateau and Necluda. Drop from small/medium animals when defeated.",
+          "🐟 Any fish: catch in the small ponds on the Great Plateau using arrows or by jumping in.",
+        ],
+      },
+      {
+        name: "Hearty Fried Wild Greens",
+        ingredients: "5× Hearty Radish or Hearty Truffle",
+        effect: "Full heal + large yellow bonus hearts. Best early emergency food.",
+        where: [
+          "🌱 Hearty Radish: found in grassy areas of Deep Akkala and around Satori Mountain (west of Hyrule Castle). Also sold by wandering merchant Cambo between Wetland Stable and Kakariko Village.",
+          "🍄 Hearty Truffle: scattered under trees throughout Hyrule — best spots are the Faron region, Lanayru (around Zora's Domain), and Hebra Mountains. Buy from the Spore Store in Korok Forest or East Wind in Hateno Village.",
+        ],
+      },
+      {
+        name: "Energizing Mushroom Skewer",
+        ingredients: "3× Stamella Shroom",
+        effect: "Restores stamina — useful for long climbs before stamina upgrades.",
+        where: [
+          "🍄 Stamella Shroom: common across Hyrule. On the Great Plateau, find them near the Old Man's cabin and in the Forest of Spirits. In Kakariko, look under Impa's house. Outside Hateno Village, check Midla Woods. Also appear in Great Hyrule Forest and Hyrule Field.",
+        ],
+      },
+      {
+        name: "Enduring Fried Wild Greens",
+        ingredients: "Endura Shroom (any qty)",
+        effect: "Restores and temporarily extends stamina wheel beyond max — great for climbing without gear.",
+        where: [
+          "🍄 Endura Shroom: found in Hyrule Field near trees just north and northeast of the Central Tower. Abundant in the Ridgeland region within Dalite Forest and southwest of Rutile Lake. Also 3 found at Malanya Spring (Faron) and 3 under a hut in Lurelin Village. Buy 2 from East Wind shop in Hateno Village (24 Rupees each).",
+        ],
+      },
+      {
+        name: "Sneaky Steamed Mushrooms",
+        ingredients: "3× Blue Nightshade or Sunset Firefly + any food",
+        effect: "Stealth boost — essential before you buy the Stealth Set in Kakariko.",
+        where: [
+          "🌸 Blue Nightshade: grows in forested areas of Necluda and Lanayru provinces — especially around Kakariko Village and the roads between Hateno and Zora's Domain. Cannot be eaten raw.",
+          "✨ Sunset Firefly: nocturnal — appears after dark in forested areas. Most abundant around Kakariko Village and the Lake Tower region bridge (south of Zonai Ruins). Catch by crouching and approaching slowly. Most plentiful between midnight and 3am.",
+        ],
+      },
+    ],
+  },
+  {
+    category: "❤️ Healing & Recovery",
+    color: "#d04060",
+    items: [
+      {
+        name: "Hearty Elixir",
+        ingredients: "Hearty Lizard + any monster part",
+        effect: "Full heal + bonus yellow hearts. Best emergency item in the game.",
+        where: [
+          "🦎 Hearty Lizard: found on trees and rocky surfaces in forested areas — especially the Gerudo Desert edges, Necluda Sea cliffs, and Lanayru region. Crouch to approach without startling them.",
+          "🦴 Monster parts: drop from any Bokoblin, Moblin, or Lizalfos. Bokoblin Horns are the easiest early-game part — common from Red Bokoblins everywhere.",
+        ],
+      },
+      {
+        name: "Fairy Tonic",
+        ingredients: "Fairy + any monster part",
+        effect: "Moderate heal. More useful held in inventory raw as a passive one-time revival.",
+        where: [
+          "🧚 Fairies: fly around all four Great Fairy Fountains — easiest to catch near Cotera above Kakariko. Also found near Woodland Stable and in caves throughout Hyrule. Approach very slowly while crouching or they vanish.",
+        ],
+      },
+      {
+        name: "Hearty Salmon Meunière",
+        ingredients: "Hearty Bass + Goat Butter + Tabantha Wheat",
+        effect: "Full heal + 4 bonus hearts. One of the best healing meals for boss fights.",
+        where: [
+          "🐟 Hearty Bass: found in the cold lakes and rivers of the Lanayru and Hebra regions — especially Lake Totori and Ruto Lake. Shoot with arrows or use the Cryonis rune to freeze water and grab fish from the surface.",
+          "🧈 Goat Butter: buy from High Spirits Produce in Kakariko Village (12 Rupees, up to 5) or The Slippery Falcon in Rito Village (12 Rupees, up to 5). Also sold by wandering merchant Agus between Hateno Village and Dueling Peaks Stable.",
+          "🌾 Tabantha Wheat: buy from The Slippery Falcon in Rito Village (12 Rupees, up to 3). Also sold by Spera in Gerudo Town and wandering merchant Yammo between Tabantha Bridge Stable and Snowfield Stable. Cut grass in the Tabantha Plains to find it in the wild.",
+        ],
+      },
+      {
+        name: "Meat Stew",
+        ingredients: "Raw Meat + Goat Butter + Fresh Milk + Tabantha Wheat",
+        effect: "Large heal — good all-rounder before you specialize your cooking.",
+        where: [
+          "🥩 Raw Meat: hunt Boars, Foxes, and Deer across Hyrule's forests and plains. Also sold by Cambo (wandering merchant, Wetland Stable to Kakariko route).",
+          "🧈 Goat Butter: Kakariko High Spirits Produce or Rito Village Slippery Falcon — 12 Rupees each.",
+          "🥛 Fresh Milk: buy from East Wind shop in Hateno Village (12 Rupees). Also sold by wandering merchant Agus on the Hateno–Dueling Peaks road.",
+          "🌾 Tabantha Wheat: Rito Village Slippery Falcon (12 Rupees) or Gerudo Town's Spera.",
+        ],
+      },
+      {
+        name: "Mushroom Risotto",
+        ingredients: "Hylian Shroom + Goat Butter + Rock Salt + Tabantha Wheat",
+        effect: "Strong heal — all ingredients are available early and affordable.",
+        where: [
+          "🍄 Hylian Shroom: one of the most common mushrooms in the game — found near trees throughout Hyrule, especially around Kakariko Village and the Great Plateau forests.",
+          "🧈 Goat Butter: Kakariko or Rito Village shops — 12 Rupees.",
+          "🧂 Rock Salt: found by mining ore deposits (grey/silver rocks) or defeating ore-type enemies. Also drops commonly from Octoroks. Buy from general stores including General Shoppe in Korok Forest.",
+          "🌾 Tabantha Wheat: Rito Village Slippery Falcon or Gerudo Town's Spera.",
+        ],
+      },
+    ],
+  },
+  {
+    category: "⚡ Stamina & Climbing",
+    color: "#60c060",
+    items: [
+      {
+        name: "Enduring Elixir",
+        ingredients: "Tireless Frog + any monster part",
+        effect: "Restores and extends stamina wheel. Longest stamina boost available.",
+        where: [
+          "🐸 Tireless Frog: only appears near water during rainy weather. Reliably found at Ruto Lake and Totori Lake in Lanayru, around Zora's Domain ponds, and at Blatchery Plain near Akkala. Crouch and move slowly — they hop away quickly.",
+        ],
+      },
+      {
+        name: "Energizing Elixir",
+        ingredients: "Restless Cricket + any monster part",
+        effect: "Restores stamina wheel — good for mid-climb emergencies.",
+        where: [
+          "🦗 Restless Cricket: found in dry, grassy areas — especially the Necluda plains, Akkala Highlands, and around East Akkala Stable. Look under rocks and in tall grass. Most active during the day.",
+        ],
+      },
+      {
+        name: "Enduring Mushroom Skewer",
+        ingredients: "Endura Shroom (3+)",
+        effect: "Big stamina restore + extra wheel extension.",
+        where: [
+          "🍄 Endura Shroom: Hyrule Field near trees north/northeast of Central Tower. Abundantly in Dalite Forest (Ridgeland). Also 3 at Malanya Spring (Faron) and 3 under a hut in Lurelin Village. East Wind shop in Hateno Village sells 2 for 24 Rupees each. Restocks when you fast-travel away and return.",
+        ],
+      },
+      {
+        name: "Stamina-boosting Fruit Mix",
+        ingredients: "Staminoka Bass + Courser Bee Honey",
+        effect: "Moderate stamina restore — simple recipe using foraged ingredients.",
+        where: [
+          "🐟 Staminoka Bass: common in rivers throughout Necluda — especially the Hylia River and Squabble River near Dueling Peaks. Shoot with arrows from the bank.",
+          "🍯 Courser Bee Honey: shoot or knock down beehives hanging in trees. Common in forested areas of Necluda, Faron, and near Korok Forest. Also sold occasionally by Beedle at stables.",
+        ],
+      },
+    ],
+  },
+  {
+    category: "🌡️ Environment Protection",
+    color: "#40a0d0",
+    items: [
+      {
+        name: "Spicy Elixir",
+        ingredients: "Summerwing Butterfly or Warm Darner + Bokoblin Fang",
+        effect: "Cold Resistance Lv2 for 8–10 min — covers Hebra and Death Mountain without armor.",
+        where: [
+          "🦋 Summerwing Butterfly: found in warm, sunny areas — hillsides of Eldin and the fields around Foothill Stable. Active during daytime. Approach crouching.",
+          "🌊 Warm Darner (dragonfly): found near rivers and ponds in temperate areas — Necluda plains and Akkala. Active during the day.",
+          "🦴 Bokoblin Fang: drops from any Bokoblin when defeated. Common everywhere from the start of the game.",
+        ],
+      },
+      {
+        name: "Fireproof Elixir",
+        ingredients: "Fireproof Lizard (2+) + any monster part",
+        effect: "Fire immunity for Death Mountain. Buy from Gaile at Foothill Stable (150 Rupees) or cook your own.",
+        where: [
+          "🦎 Fireproof Lizard: exclusively in the Eldin region. Most abundant at the Southern Mine just south of Goron City — look under rocks and on rock faces. Crouch to sneak up; lift a rock and tap A again immediately to catch the lizard before it flees. Goron City itself also has several crawling on walls. Completing the Fireproof Lizard Roundup side quest earns the Flamebreaker Armor, reducing your need for elixirs.",
+        ],
+      },
+      {
+        name: "Chilly Elixir",
+        ingredients: "Cold Darner or Winterwing Butterfly + any monster part",
+        effect: "Heat Resistance — for the Gerudo Desert interior before Desert Voe armor.",
+        where: [
+          "🦋 Winterwing Butterfly: found in cold areas — Hebra Mountains, Gerudo Highlands, and around Rito Village. Active during daytime. Approach slowly while crouching.",
+          "🌊 Cold Darner: near cold water sources — rivers and ponds in Lanayru and Hebra. Also found around Zora's Domain.",
+        ],
+      },
+      {
+        name: "Electro Elixir",
+        ingredients: "Electric Darner or Thunderwing Butterfly + any monster part",
+        effect: "Shock Resistance — for the Vah Naboris approach and Farosh farming.",
+        where: [
+          "🦋 Thunderwing Butterfly: found in areas prone to lightning — Faron Grasslands and the ridges above Lake Hylia. Active in fair weather during the day.",
+          "🌊 Electric Darner: near water in Lanayru and the Akkala coast. Also around the Faron region rivers.",
+        ],
+      },
+    ],
+  },
+  {
+    category: "📜 Quest-Specific Recipes",
+    color: "#9060d0",
+    items: [
+      {
+        name: "Salmon Meunière",
+        ingredients: "Hearty Salmon + Goat Butter + Tabantha Wheat",
+        effect: "Required for 'A Parent's Love' in Tarrey Town. Also gives full heal + bonus hearts.",
+        where: [
+          "🐟 Hearty Salmon: cold mountain lakes — Lake Totori and Ruto Lake in Hebra, or the cold rivers of Lanayru. Shoot from the bank with arrows.",
+          "🧈 Goat Butter: Kakariko Village (High Spirits Produce) or Rito Village (Slippery Falcon) — 12 Rupees each.",
+          "🌾 Tabantha Wheat: Rito Village (Slippery Falcon, 12 Rupees) or Gerudo Town (Spera).",
+        ],
+      },
+      {
+        name: "Glazed Seafood",
+        ingredients: "Staminoka Bass + Courser Bee Honey",
+        effect: "Required for 'A Wife Washed Away' side quest in Lanayru.",
+        where: [
+          "🐟 Staminoka Bass: Hylia River and Squabble River near Dueling Peaks. Very common in Necluda rivers.",
+          "🍯 Courser Bee Honey: knock down beehives in trees — forested areas of Necluda and Faron. Also sold by Beedle at stables occasionally.",
+        ],
+      },
+      {
+        name: "Egg Tart",
+        ingredients: "Bird Egg + Tabantha Wheat + Cane Sugar + Goat Butter",
+        effect: "Required for Koko's Kitchen quest chain in Kakariko Village.",
+        where: [
+          "🥚 Bird Egg: buy from High Spirits Produce in Kakariko Village or East Wind in Hateno Village. Also find in bird nests on clifftops and in trees throughout Hyrule.",
+          "🌾 Tabantha Wheat: Rito Village (Slippery Falcon) or Gerudo Town (Spera).",
+          "🍬 Cane Sugar: buy from The Slippery Falcon in Rito Village (12 Rupees) or Spera in Gerudo Town. Also sold by wandering merchant Yammo.",
+          "🧈 Goat Butter: Kakariko or Rito Village shops.",
+        ],
+      },
+      {
+        name: "Egg Pudding",
+        ingredients: "Bird Egg + Fresh Milk + Cane Sugar + Goat Butter",
+        effect: "Required for the Koko's Speciality follow-up quest.",
+        where: [
+          "🥚 Bird Egg: High Spirits Produce (Kakariko) or East Wind (Hateno) — both sell several.",
+          "🥛 Fresh Milk: East Wind shop in Hateno Village (12 Rupees). Also from wandering merchant Agus between Hateno and Dueling Peaks.",
+          "🍬 Cane Sugar: Slippery Falcon in Rito Village or Spera in Gerudo Town.",
+          "🧈 Goat Butter: Kakariko or Rito Village shops.",
+        ],
+      },
+      {
+        name: "Veggie Rice Balls",
+        ingredients: "Hylian Rice + Hyrule Herb",
+        effect: "Required for some Koko quests and general use.",
+        where: [
+          "🌾 Hylian Rice: buy from East Wind in Hateno Village, the General Shoppe in Korok Forest, or Spera in Gerudo Town. Also found by cutting grass in the East Necluda region.",
+          "🌿 Hyrule Herb: grows all over Hyrule's plains and fields — very common in temperate regions. Look in grassy areas around Kakariko, the Akkala Highlands, and Necluda.",
+        ],
+      },
+      {
+        name: "Fruitcake",
+        ingredients: "Wildberry + Apple + Tabantha Wheat + Cane Sugar",
+        effect: "Required for 'The Undefeated Champ' Gerudo shrine quest.",
+        where: [
+          "🫐 Wildberry: grows in cold, snowy regions — Hebra Mountains and Gerudo Highlands. Look on cliffsides and slopes covered in snow.",
+          "🍎 Apple: found on trees in every temperate region — very common. Shake trees by running into them or use a weapon.",
+          "🌾 Tabantha Wheat: Rito Village (Slippery Falcon) or Gerudo Town (Spera).",
+          "🍬 Cane Sugar: Rito Village (Slippery Falcon) or Gerudo Town (Spera).",
+        ],
+      },
+    ],
+  },
+  {
+    category: "💰 High-Value Rupee Recipes",
+    color: "#e8a030",
+    items: [
+      {
+        name: "Hearty Elixir (bulk)",
+        ingredients: "Hearty Lizard + any monster part",
+        effect: "Sells for 210+ Rupees each. Best money-per-ingredient ratio of any elixir.",
+        where: [
+          "🦎 Hearty Lizard: trees and rocks in Gerudo Desert edges, Necluda Sea cliffs, and Lanayru forests. Crouch to approach.",
+          "🦴 Monster parts: Bokoblin Horn from any Bokoblin — the most common monster part in the game.",
+        ],
+      },
+      {
+        name: "Gourmet Meat Stew",
+        ingredients: "Raw Gourmet Meat (5×)",
+        effect: "Sells for ~490 Rupees per dish. Best bulk money recipe in the game.",
+        where: [
+          "🥩 Raw Gourmet Meat: hunt large animals — Golden Wolves, Brown Bears, and large Deer. Found in Akkala, Eldin foothills, and the forests of Faron. Bears drop it most reliably. Cook 5 at a time at any cooking pot for maximum value.",
+        ],
+      },
+      {
+        name: "Prime Meat Stew",
+        ingredients: "Raw Prime Meat (5×)",
+        effect: "Sells for ~350 Rupees per dish.",
+        where: [
+          "🥩 Raw Prime Meat: drops from medium animals — Boars, mountain Goats, and Wolves throughout Hyrule's plains. More common and easier to hunt than Gourmet Meat.",
+        ],
+      },
+      {
+        name: "Sneaky Elixir (bulk)",
+        ingredients: "Sunset Firefly (4+) + any monster part",
+        effect: "Sells for ~150 Rupees each. Easy to mass-produce once you know the spawn spots.",
+        where: [
+          "✨ Sunset Firefly: forested areas at night — most abundant around Kakariko Village and the Lake Tower bridge south of Zonai Ruins. Peak hours midnight–3am. Catch by crouching; they won't appear in rain.",
+        ],
+      },
+      {
+        name: "Dragon Part Elixir",
+        ingredients: "Any Dragon shard/claw/fang + any bug",
+        effect: "Not for selling — gives up to 30-minute elemental buffs, the longest duration in the game.",
+        where: [
+          "🐉 Dragon parts: farm Dinraal (Eldin, midnight), Naydra (Lanayru, dawn), or Farosh (Faron, midnight/dawn — easiest at Lakeside Stable). One part per real-time day per dragon.",
+          "🦗 Any bug: Restless Crickets in Necluda, Summerwing Butterflies near Eldin, or Thunderwing Butterflies in Faron all work.",
+        ],
+      },
+    ],
+  },
+];
+
+// ─── RECIPE CARD ─────────────────────────────────────────────────────────────
+function RecipeCard({ recipe: r, color }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div style={{ background: C.panel, border: "1px solid " + C.border, borderRadius: 7, marginBottom: 6, overflow: "hidden" }}>
+      <div style={{ padding: "10px 12px" }}>
+        <div style={{ fontSize: 13, color: C.text, fontWeight: "600", marginBottom: 4 }}>{r.name}</div>
+        <div style={{ fontSize: 11, color: C.accent, marginBottom: 5 }}>🧂 {r.ingredients}</div>
+        <div style={{ fontSize: 12, color: C.textMid, lineHeight: 1.5, marginBottom: r.where ? 8 : 0 }}>{r.effect}</div>
+        {r.where && (
+          <button onClick={() => setOpen(o => !o)} style={{
+            display: "flex", alignItems: "center", gap: 5, background: "transparent",
+            border: "1px solid " + (open ? color + "60" : C.border), borderRadius: 4,
+            padding: "4px 10px", cursor: "pointer",
+            color: open ? color : C.textDim, fontSize: 11, fontWeight: "600",
+          }}>
+            <span style={{ transform: "rotate(" + (open ? 90 : 0) + "deg)", display: "inline-block", transition: "transform 0.15s", fontSize: 9 }}>▶</span>
+            {open ? "Hide" : "Where to find ingredients"}
+          </button>
+        )}
+      </div>
+      {open && r.where && (
+        <div style={{ borderTop: "1px solid " + C.border, padding: "10px 12px", background: "#0a0f1a" }}>
+          {r.where.map((w, i) => (
+            <div key={i} style={{ fontSize: 12, color: C.text, lineHeight: 1.6, marginBottom: i < r.where.length - 1 ? 8 : 0, paddingLeft: 4 }}>
+              {w}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── EXTRAS PAGE ──────────────────────────────────────────────────────────────
+function Extras() {
+  const [section, setSection] = useState("fairies");
+
+  const subNav = [
+    { id: "fairies", label: "🧚 Fairies" },
+    { id: "dragons", label: "🐉 Dragons" },
+    { id: "kilton",  label: "🎪 Kilton" },
+    { id: "recipes", label: "🍳 Recipes" },
+  ];
+
+  return (
+    <div>
+      <SectionHeader title="Extras" sub="Fairies · Dragons · Kilton · Recipes" />
+
+      {/* Sub-nav */}
+      <div style={{ display: "flex", gap: 5, padding: "0 12px 12px", flexWrap: "wrap" }}>
+        {subNav.map(s => (
+          <button key={s.id} onClick={() => setSection(s.id)} style={{
+            flex: 1, minWidth: 70, padding: "7px 6px", borderRadius: 6, border: "1px solid " + (section === s.id ? C.accent : C.border),
+            background: section === s.id ? "rgba(232,160,48,0.15)" : "transparent",
+            color: section === s.id ? C.accent : C.textDim, cursor: "pointer", fontSize: 12, fontWeight: "600",
+          }}>{s.label}</button>
+        ))}
+      </div>
+
+      <div style={{ padding: "0 12px" }}>
+
+        {/* ── GREAT FAIRIES ── */}
+        {section === "fairies" && (
+          <div>
+            <div style={{ fontSize: 12, color: C.textMid, marginBottom: 12, lineHeight: 1.5 }}>
+              Unlock all 4 fairies to reach ★★★★. Each costs more than the last. Unlock order determines cost — find the cheapest ones first.
+            </div>
+            {GREAT_FAIRIES.map(f => (
+              <div key={f.id} style={{ background: C.panel, border: "1px solid " + C.border, borderRadius: 8, padding: "13px 14px", marginBottom: 9 }}>
+                <div style={{ display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 8 }}>
+                  <div style={{ fontSize: 22 }}>{f.id === "malanya" ? "🐴" : "🧚"}</div>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: 14, color: C.accent, fontWeight: "bold" }}>{f.name}</div>
+                    <div style={{ fontSize: 11, color: "#b090e0", marginTop: 1 }}>{f.upgrades}</div>
+                    <div style={{ fontSize: 12, color: C.accent, fontWeight: "bold", marginTop: 2 }}>
+                      {f.cost.toLocaleString()} Rupees
+                    </div>
+                  </div>
+                </div>
+                <div style={{ fontSize: 12, color: C.textMid, marginBottom: 5 }}>📍 {f.region}</div>
+                <div style={{ fontSize: 12, color: C.text, lineHeight: 1.6, marginBottom: 5 }}>{f.how}</div>
+                <div style={{ fontSize: 11, color: C.textDim, marginBottom: 5 }}>⚡ Nearest warp: {f.nearbyShrine}</div>
+                <div style={{ fontSize: 11, color: "#4aab60", marginBottom: 8 }}>🌿 {f.plants}</div>
+                <a href={f.guideUrl} target="_blank" rel="noopener noreferrer" style={{
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  padding: "6px 10px", borderRadius: 5, textDecoration: "none",
+                  background: "rgba(176,144,224,0.1)", border: "1px solid #3a2060",
+                  color: "#b090e0", fontSize: 11, fontWeight: "600",
+                }}>🧚 Full Guide on Zelda Dungeon</a>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* ── DRAGONS ── */}
+        {section === "dragons" && (
+          <div>
+            <div style={{ fontSize: 12, color: C.textMid, marginBottom: 12, lineHeight: 1.5 }}>
+              You can only get one part per dragon per real-time day. Sleep at a campfire or inn to reset. Each dragon is tied to a sacred spring shrine quest.
+            </div>
+            {DRAGONS.map(d => (
+              <div key={d.id} style={{ background: C.panel, border: "1px solid " + C.border, borderRadius: 8, padding: "13px 14px", marginBottom: 10 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
+                  <div style={{ fontSize: 24 }}>🐉</div>
+                  <div>
+                    <div style={{ fontSize: 15, color: d.color, fontWeight: "bold" }}>{d.name}</div>
+                    <div style={{ fontSize: 12, color: C.textDim }}>{d.element}</div>
+                  </div>
+                </div>
+                <div style={{ fontSize: 12, color: C.text, lineHeight: 1.6, marginBottom: 7 }}>{d.desc}</div>
+                <div style={{ background: "#0a0f1a", borderRadius: 6, padding: "9px 11px", marginBottom: 7 }}>
+                  <div style={{ fontSize: 11, color: C.accent, marginBottom: 3, fontWeight: "bold" }}>🕐 Spawn & Best Spot</div>
+                  <div style={{ fontSize: 12, color: C.text, lineHeight: 1.6, marginBottom: 5 }}>{d.spawnTime}</div>
+                  <div style={{ fontSize: 12, color: C.textMid, lineHeight: 1.5 }}>💡 {d.bestSpot}</div>
+                </div>
+                <div style={{ fontSize: 11, color: "#9060d0", marginBottom: 7 }}>⛩️ Shrine: {d.shrine}</div>
+
+                {/* Parts table */}
+                <div style={{ marginBottom: 8 }}>
+                  <div style={{ fontSize: 11, color: C.textDim, marginBottom: 5, letterSpacing: 1 }}>PARTS — WHAT TO SHOOT</div>
+                  {d.parts.map((p, i) => (
+                    <div key={i} style={{ display: "flex", gap: 8, marginBottom: 4, alignItems: "flex-start" }}>
+                      <div style={{ width: 80, flexShrink: 0, fontSize: 12, color: d.color, fontWeight: "600" }}>{p.part}</div>
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontSize: 11, color: C.textDim }}>Hit: {p.hit}</div>
+                        <div style={{ fontSize: 11, color: C.text }}>{p.use}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div style={{ fontSize: 11, color: "#b0c080", lineHeight: 1.5, marginBottom: 8, padding: "7px 9px", background: "rgba(74,171,96,0.07)", borderRadius: 5 }}>
+                  💡 {d.tips}
+                </div>
+                <a href={d.guideUrl} target="_blank" rel="noopener noreferrer" style={{
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  padding: "6px 10px", borderRadius: 5, textDecoration: "none",
+                  background: "rgba(" + (d.id === "dinraal" ? "224,96,48" : d.id === "naydra" ? "96,160,208" : "176,208,64") + ",0.1)",
+                  border: "1px solid " + d.color + "40", color: d.color, fontSize: 11, fontWeight: "600",
+                }}>🐉 Full Guide on Zelda Dungeon</a>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* ── KILTON ── */}
+        {section === "kilton" && (
+          <div>
+            <div style={{ background: "rgba(232,160,48,0.08)", border: "1px solid " + C.accentDim, borderRadius: 8, padding: "11px 13px", marginBottom: 12 }}>
+              <div style={{ fontSize: 13, color: C.accent, fontWeight: "bold", marginBottom: 4 }}>Fang and Bone — Kilton's Shop</div>
+              <div style={{ fontSize: 12, color: C.textMid, lineHeight: 1.6 }}>
+                Open <strong style={{ color: C.text }}>9:00 PM – 5:00 AM</strong> only. Uses <strong style={{ color: C.text }}>Mon</strong> currency — earn it by selling monster parts to Kilton. Requires all 4 Divine Beasts defeated for full inventory (Dark Set, Lynel Mask).
+              </div>
+              <div style={{ fontSize: 12, color: C.textMid, lineHeight: 1.5, marginTop: 6 }}>
+                <strong style={{ color: C.text }}>First:</strong> Find Kilton at Skull Lake (left eye) at night. After that he appears at all locations below.
+              </div>
+            </div>
+
+            {KILTON_LOCATIONS.map((loc, i) => (
+              <div key={i} style={{ background: C.panel, border: "1px solid " + C.border, borderRadius: 7, padding: "11px 13px", marginBottom: 7 }}>
+                <div style={{ fontSize: 13, color: i === 0 ? C.accent : C.text, fontWeight: "bold", marginBottom: 4 }}>
+                  {i === 0 ? "⭐ " : ""}{loc.area}
+                </div>
+                <div style={{ fontSize: 12, color: C.textMid, lineHeight: 1.5, marginBottom: 4 }}>📍 {loc.location}</div>
+                <div style={{ fontSize: 11, color: C.textDim }}>⚡ Warp: {loc.nearbyWarp}</div>
+              </div>
+            ))}
+
+            <div style={{ background: "rgba(144,96,208,0.08)", border: "1px solid #3a2060", borderRadius: 8, padding: "11px 13px", marginTop: 4 }}>
+              <div style={{ fontSize: 12, color: "#9060d0", fontWeight: "bold", marginBottom: 6 }}>What Kilton Sells</div>
+              {[
+                ["Bokoblin / Moblin / Lizalfos / Lynel Masks", "Disguise as monsters to walk past them"],
+                ["Dark Hood / Tunic / Trousers", "Dark Link set — requires all 4 Divine Beasts"],
+                ["Monster Bridle & Saddle", "Horse gear themed after monsters"],
+                ["Spring-Loaded Hammer", "Novelty weapon — deals 1 damage but launches enemies"],
+                ["Wooden Mop", "Novelty weapon — very weak"],
+                ["Monster Extract", "Cooking ingredient for random-effect meals"],
+              ].map(([item, desc], i) => (
+                <div key={i} style={{ marginBottom: 7 }}>
+                  <div style={{ fontSize: 12, color: C.text, fontWeight: "600" }}>{item}</div>
+                  <div style={{ fontSize: 11, color: C.textDim }}>{desc}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ── RECIPES ── */}
+        {section === "recipes" && (
+          <div>
+            <div style={{ fontSize: 12, color: C.textMid, marginBottom: 12, lineHeight: 1.5 }}>
+              Key recipes by purpose. Cooking 5 identical ingredients together creates a "critical success" with a bonus effect. Monster Extract gives random duration — use it last for surprise buffs.
+            </div>
+            {RECIPES.map(cat => (
+              <div key={cat.category} style={{ marginBottom: 14 }}>
+                <div style={{ fontSize: 13, color: cat.color, fontWeight: "bold", marginBottom: 8, padding: "7px 0 7px", borderBottom: "1px solid " + C.border }}>
+                  {cat.category}
+                </div>
+                {cat.items.map((r, i) => (
+                  <RecipeCard key={i} recipe={r} color={cat.color} />
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+
+      </div>
+      <div style={{ height: 20 }} />
+    </div>
+  );
+}
+
+// ─── ROOT ────────────────────────────────────────────────────────────────────
+const TABS = [
+  { id: "dash",    label: "Home",    icon: "◈" },
+  { id: "shrines", label: "Shrines", icon: "⬡" },
+  { id: "koroks",  label: "Koroks",  icon: "✿" },
+  { id: "armor",   label: "Armor",   icon: "⚔" },
+  { id: "quests",  label: "Quests",  icon: "📜" },
+  { id: "extras",  label: "Extras",  icon: "🌟" },
+];
+
+function App() {
+  const [tab, setTab] = useState("dash");
+  const [data, setData] = useState(buildDefault);
+  const [loaded, setLoaded] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    async function load() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY); const res = raw ? { value: raw } : null;
+        if (res?.value) {
+          const saved = JSON.parse(res.value);
+          const def = buildDefault();
+          setData({
+            beasts:  { ...def.beasts,  ...saved.beasts },
+            shrines: { ...def.shrines, ...saved.shrines },
+            koroks:  { ...def.koroks,  ...saved.koroks },
+            armor:   { ...def.armor,   ...saved.armor },
+            quests:  { ...def.quests,  ...saved.quests },
+          });
+        }
+      } catch {}
+      setLoaded(true);
+    }
+    load();
+  }, []);
+
+  useEffect(() => {
+    if (!loaded) return;
+    setSaving(true);
+    const t = setTimeout(async () => {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch {}
+      setSaving(false);
+    }, 700);
+    return () => clearTimeout(t);
+  }, [data, loaded]);
+
+  const dispatch = useCallback(action => setData(prev => reducer(prev, action)), []);
+
+  if (!loaded) return (
+    <div style={{ background: C.bg, minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div style={{ color: C.accent, fontSize: 14 }}>Loading save data…</div>
+    </div>
+  );
+
+  const PAGES = { dash: Dashboard, shrines: Shrines, koroks: Koroks, armor: Armor, quests: Quests, extras: Extras };
+  const Page = PAGES[tab];
+
+  return (
+    <div style={{ background: C.bg, minHeight: "100vh", maxWidth: 480, margin: "0 auto", fontFamily: "system-ui, -apple-system, sans-serif" }}>
+      {/* Top bar */}
+      <div style={{ background: C.panel, borderBottom: "1px solid " + C.border, padding: "10px 14px", display: "flex", alignItems: "center", justifyContent: "space-between", position: "sticky", top: 0, zIndex: 10 }}>
+        <div>
+          <div style={{ fontSize: 9, letterSpacing: 3, color: C.accentDim, textTransform: "uppercase" }}>Zelda BotW</div>
+          <div style={{ fontSize: 15, color: C.accent, fontWeight: "bold", letterSpacing: 0.5 }}>Tracker · Full Edition</div>
+        </div>
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <span style={{ fontSize: 9, padding: "2px 6px", borderRadius: 3, border: "1px solid " + C.dlc1, color: C.dlc1 }}>DLC1</span>
+          <span style={{ fontSize: 9, padding: "2px 6px", borderRadius: 3, border: "1px solid " + C.dlc2, color: C.dlc2 }}>DLC2</span>
+          <span style={{ fontSize: 10, color: saving ? C.accent : "#2a5a35", marginLeft: 4 }}>{saving ? "💾" : "✓"}</span>
+        </div>
+      </div>
+
+      {/* Content */}
+      <div style={{ paddingBottom: 70 }}>
+        <Page data={data} dispatch={dispatch} />
+      </div>
+
+      {/* Bottom nav */}
+      <div style={{ position: "fixed", bottom: 0, left: "50%", transform: "translateX(-50%)", width: "100%", maxWidth: 480, background: C.panel, borderTop: "1px solid " + C.border, display: "flex", zIndex: 20 }}>
+        {TABS.map(t => (
+          <button key={t.id} onClick={() => setTab(t.id)} style={{
+            flex: 1, padding: "9px 4px 7px", background: "transparent", border: "none", cursor: "pointer",
+            borderTop: "2px solid " + (tab === t.id ? C.accent : "transparent"),
+            display: "flex", flexDirection: "column", alignItems: "center", gap: 2,
+          }}>
+            <span style={{ fontSize: 15, color: tab === t.id ? C.accent : C.textDim }}>{t.icon}</span>
+            <span style={{ fontSize: 8, color: tab === t.id ? C.accent : C.textDim, letterSpacing: 0.3, textTransform: "uppercase" }}>{t.label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+
+const _root = ReactDOM.createRoot(document.getElementById("root"));
+_root.render(React.createElement(App));
+
+  </script>
+  <script>
+    // Hide loading screen after app mounts
+    document.addEventListener("DOMContentLoaded", function() {
+      var observer = new MutationObserver(function() {
+        var root = document.getElementById("root");
+        if (root && root.children.length > 0) {
+          var loading = document.getElementById("loading");
+          if (loading) loading.style.display = "none";
+          observer.disconnect();
+        }
+      });
+      observer.observe(document.getElementById("root"), { childList: true });
+    });
+  </script>
+</body>
+</html>
